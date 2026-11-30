@@ -24,9 +24,6 @@ struct SessionListView: View {
     @State private var serverInfo: ServerInfo?
     @State private var openSession: SessionSummary?
     @State private var loadGeneration = 0
-    /// Session being renamed + the editable name buffer.
-    @State private var renameTarget: SessionSummary?
-    @State private var renameText = ""
     @ObservedObject private var deepLinks = DeepLinkRouter.shared
 
     private var client: APIClient {
@@ -155,8 +152,8 @@ struct SessionListView: View {
                             Label("Delete", systemImage: "trash")
                         }
                         Button {
-                            renameText = session.name
-                            renameTarget = session
+                            TextPrompt.present(title: "Rename session", initial: session.name,
+                                               placeholder: "Name") { rename(session, to: $0) }
                         } label: {
                             Label("Rename", systemImage: "pencil")
                         }
@@ -238,19 +235,10 @@ struct SessionListView: View {
         } message: {
             Text(errorMessage ?? "")
         }
-        .alert("Rename session", isPresented: Binding(
-            get: { renameTarget != nil },
-            set: { if !$0 { renameTarget = nil } }
-        )) {
-            TextField("Name", text: $renameText)
-            Button("Cancel", role: .cancel) { renameTarget = nil }
-            Button("Save") { if let s = renameTarget { rename(s, to: renameText) } }
-        }
     }
 
     private func rename(_ session: SessionSummary, to newName: String) {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        renameTarget = nil
         guard !name.isEmpty, name != session.name else { return }
         Task {
             do {
