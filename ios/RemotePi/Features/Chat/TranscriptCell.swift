@@ -400,14 +400,19 @@ final class TranscriptCell: UITableViewCell {
         // Hidden draw views get a zero frame: no backing store at all.
         textView.frame = textView.isHidden ? .zero : l.text
         segmentedAccessibility.frame = segmentedAccessibility.isHidden ? .zero : l.text
-        if !headerIcon.isHidden {
+        // Lay out the header whenever it has any content (icon, buttons or the
+        // Q&A label) — not just when the icon is shown, else a chip whose icon
+        // is hidden would never position its ✕ / send-now buttons.
+        if !headerIcon.isHidden || !actionButton.isHidden || !steerButton.isHidden || !headerLabel.isHidden {
             let h = l.header
             let m = TranscriptMetrics.self
-            // Size the status icon like the action buttons so the chip's icon
-            // and ✕ line up as a uniform pair; QA rows keep the smaller icon.
-            let iconSize = kind == .qa ? m.headerIcon : m.headerButton
-            headerIcon.frame = CGRect(x: h.minX, y: h.midY - iconSize / 2,
-                                      width: iconSize, height: iconSize)
+            if !headerIcon.isHidden {
+                // Size the status icon like the action buttons so the chip's icon
+                // and ✕ line up as a uniform pair; QA rows keep the smaller icon.
+                let iconSize = kind == .qa ? m.headerIcon : m.headerButton
+                headerIcon.frame = CGRect(x: h.minX, y: h.midY - iconSize / 2,
+                                          width: iconSize, height: iconSize)
+            }
             // Right-align the action buttons (✕ at the far edge, then "send
             // now" to its left); the label fills the gap up to the leftmost one.
             var rightEdge = h.maxX
@@ -429,7 +434,7 @@ final class TranscriptCell: UITableViewCell {
             let v = max(0, (44 - m.headerButton) / 2)
             actionButton.hitOutsets = pair ? UIEdgeInsets(top: v, left: 2.5, bottom: v, right: v) : nil
             steerButton.hitOutsets = pair ? UIEdgeInsets(top: v, left: v, bottom: v, right: 2.5) : nil
-            let labelX = headerIcon.frame.maxX + 5
+            let labelX = headerIcon.isHidden ? h.minX : headerIcon.frame.maxX + 5
             headerLabel.frame = CGRect(x: labelX, y: h.minY,
                                        width: max(0, rightEdge - labelX), height: h.height)
         }
