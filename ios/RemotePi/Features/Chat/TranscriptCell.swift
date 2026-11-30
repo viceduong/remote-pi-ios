@@ -144,11 +144,19 @@ final class TranscriptCell: UITableViewCell {
         contentView.addSubview(headerIcon)
         contentView.addSubview(headerLabel)
 
-        actionButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+        // Both chip buttons share one symbol config + the circle-filled style so
+        // they read as a uniform pair (same optical size, baseline, shape).
+        let chipSymbol = UIImage.SymbolConfiguration(pointSize: TranscriptMetrics.headerButton,
+                                                     weight: .regular, scale: .medium)
+        actionButton.setImage(UIImage(systemName: "xmark.circle.fill", withConfiguration: chipSymbol), for: .normal)
+        actionButton.contentMode = .center
+        actionButton.imageView?.contentMode = .scaleAspectFit
         actionButton.addTarget(self, action: #selector(actionTapped), for: .touchUpInside)
         contentView.addSubview(actionButton)
 
-        steerButton.setImage(UIImage(systemName: "bolt.fill"), for: .normal)
+        steerButton.setImage(UIImage(systemName: "bolt.circle.fill", withConfiguration: chipSymbol), for: .normal)
+        steerButton.contentMode = .center
+        steerButton.imageView?.contentMode = .scaleAspectFit
         steerButton.addTarget(self, action: #selector(steerTapped), for: .touchUpInside)
         contentView.addSubview(steerButton)
 
@@ -268,7 +276,12 @@ final class TranscriptCell: UITableViewCell {
         steerButton.isHidden = !(item.kind == .queued && item.canSteer)
         if isChip {
             let tint = item.kind == .queued ? style.chipTint : style.secondaryText
-            headerIcon.image = UIImage(systemName: item.kind == .queued ? "clock.arrow.circlepath" : "wifi.slash")
+            // Match the action-button symbol config so the status icon and the ✕
+            // read as one uniform, aligned pair.
+            let cfg = UIImage.SymbolConfiguration(pointSize: TranscriptMetrics.headerButton,
+                                                  weight: .regular, scale: .medium)
+            headerIcon.image = UIImage(systemName: item.kind == .queued ? "clock.arrow.circlepath" : "wifi.slash",
+                                       withConfiguration: cfg)
             headerIcon.tintColor = tint
             headerLabel.text = nil
             actionButton.tintColor = style.secondaryText
@@ -388,8 +401,11 @@ final class TranscriptCell: UITableViewCell {
         if !headerIcon.isHidden {
             let h = l.header
             let m = TranscriptMetrics.self
-            headerIcon.frame = CGRect(x: h.minX, y: h.midY - m.headerIcon / 2,
-                                      width: m.headerIcon, height: m.headerIcon)
+            // Size the status icon like the action buttons so the chip's icon
+            // and ✕ line up as a uniform pair; QA rows keep the smaller icon.
+            let iconSize = kind == .qa ? m.headerIcon : m.headerButton
+            headerIcon.frame = CGRect(x: h.minX, y: h.midY - iconSize / 2,
+                                      width: iconSize, height: iconSize)
             // Right-align the action buttons (✕ at the far edge, then "send
             // now" to its left); the label fills the gap up to the leftmost one.
             var rightEdge = h.maxX

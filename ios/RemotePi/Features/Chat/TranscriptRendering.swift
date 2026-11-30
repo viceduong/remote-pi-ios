@@ -371,10 +371,12 @@ enum TranscriptRenderer {
             // The status text label is dropped on chips — only the icon and the
             // action buttons (✕ / send-now) are laid out.
             let buttonCount = (item.cancellable ? 1 : 0) + (item.canSteer ? 1 : 0)
+            // The status icon is laid out at headerButton size (uniform with the
+            // buttons), plus one gap + button per action.
             let headerWidth = min(max(0, width - 2 * M.hPad),
-                                  M.headerIcon + CGFloat(buttonCount) * (5 + M.headerButton))
+                                  M.headerButton + CGFloat(buttonCount) * (5 + M.headerButton))
             l.header = CGRect(x: width - M.hPad - headerWidth, y: M.vPad,
-                              width: headerWidth, height: M.headerHeight)
+                              width: headerWidth, height: max(M.headerHeight, M.headerButton))
             let maxBubble = max(60, width - 2 * M.hPad - M.userLeadingMin)
             let maxText = max(20, maxBubble - 2 * M.bubbleHPad)
             let (size, chunks) = measureBlock(body, maxWidth: maxText)
