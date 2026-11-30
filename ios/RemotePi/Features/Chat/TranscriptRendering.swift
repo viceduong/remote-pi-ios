@@ -368,13 +368,11 @@ enum TranscriptRenderer {
             l.chunks = place(chunks, in: l.text)
             l.height = l.bubble.maxY + M.vPad
         case .queued, .offline:
-            // The status text label is dropped on chips — only the icon and the
-            // action buttons (✕ / send-now) are laid out.
+            // Chips carry no status icon or label — only the action buttons
+            // (✕ / send-now). The bubble colour signals pending vs offline.
             let buttonCount = (item.cancellable ? 1 : 0) + (item.canSteer ? 1 : 0)
-            // The status icon is laid out at headerButton size (uniform with the
-            // buttons), plus one gap + button per action.
             let headerWidth = min(max(0, width - 2 * M.hPad),
-                                  M.headerButton + CGFloat(buttonCount) * (5 + M.headerButton))
+                                  max(0, CGFloat(buttonCount) * (5 + M.headerButton) - 5))
             l.header = CGRect(x: width - M.hPad - headerWidth, y: M.vPad,
                               width: headerWidth, height: max(M.headerHeight, M.headerButton))
             let maxBubble = max(60, width - 2 * M.hPad - M.userLeadingMin)

@@ -268,8 +268,10 @@ final class TranscriptCell: UITableViewCell {
 
         let isChip = item.kind == .queued || item.kind == .offline
         let hasHeader = isChip || item.kind == .qa
-        headerIcon.isHidden = !hasHeader
-        // Chips show only the icon + action buttons; the status text label is
+        // Chips carry no status icon — the bubble colour already signals pending
+        // (amber) vs offline; only the action buttons remain. Q&A keeps its icon.
+        headerIcon.isHidden = !hasHeader || isChip
+        // Chips show only the action buttons; the status text label is
         // dropped (Q&A rows still use the label).
         headerLabel.isHidden = !hasHeader || isChip
         actionButton.isHidden = !(isChip && item.cancellable)
