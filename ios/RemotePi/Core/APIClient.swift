@@ -226,6 +226,14 @@ struct APIClient {
         try await delete("/api/sessions/\(id)?\(qs)")
     }
 
+    /// Rename a session (POST /api/sessions/:id/name). Returns the updated summary.
+    func renameSession(_ id: String, name: String) async throws -> SessionSummary {
+        struct Req: Encodable { let name: String }
+        struct Resp: Decodable { let session: SessionSummary }
+        let data = try await send(makeRequest("/api/sessions/\(id)/name", method: "POST", body: Req(name: name)))
+        return try JSONDecoder().decode(Resp.self, from: data).session
+    }
+
     /// One page of `GET /api/sessions/:id/messages`.
     struct MessagePage {
         let messages: [ChatMessage]
