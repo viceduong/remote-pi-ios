@@ -156,6 +156,16 @@ final class ChatLiveStatus: ObservableObject {
         }
     }
 
+    /// Estimate throughput from the streamed output length when the provider
+    /// does not send incremental usage frames (most do not — usage arrives only
+    /// at message_end). ~4 chars/token. Only while output is streaming.
+    func recordStreamedChars(_ cumulativeChars: Int, at now: Date = Date()) {
+        guard isStreamingOutput else { return }
+        if let rate = rateMeter.record(outputTokens: cumulativeChars / 4, at: now) {
+            setTokensPerSecond(Int(rate.rounded()))
+        }
+    }
+
     /// Equality-gated; only a positive rate is shown.
     private func setTokensPerSecond(_ value: Int?) {
         let shown = (value ?? 0) > 0 ? value : nil

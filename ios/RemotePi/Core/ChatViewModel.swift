@@ -2008,6 +2008,11 @@ final class ChatViewModel: ObservableObject {
                 // Pre-§13 server: deltas belong to the last started message.
                 store.appendLegacyDelta(delta)
             }
+            // tok/s: providers rarely stream usage, so estimate throughput from
+            // the growing output text (the in-progress row's length).
+            if let row = store.inProgressRow {
+                status.recordStreamedChars(row.text.count)
+            }
             // `key: null` (§13: server saw no message_start) → status only;
             // the keyed message_end / snapshot brings the text.
         case "thinking_start", "thinking_delta":
