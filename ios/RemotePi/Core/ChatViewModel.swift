@@ -89,6 +89,12 @@ final class ChatViewModel: ObservableObject {
     /// mutation schedules one coalesced commit.
     private(set) var store = TranscriptStore() { didSet { scheduleCommit() } }
     var messages: [ChatMessage] { store.rows }
+    /// Running count of model-emitted characters in the current busy period,
+    /// used to estimate tok/s (§ stats strip). Fed by every text/thinking
+    /// delta regardless of whether the delta lands in a store row (a `key:null`
+    /// stream carries no in-progress row until message_end), so it does not
+    /// depend on `store.inProgressRow`. Reset when a turn starts or settles.
+    private var streamedChars = 0
     /// The server sends §13 message keys (any event/row carried `key`, even
     /// null). Pre-§13 servers get derived keys and the legacy chip fallback.
     private(set) var serverKeyed = false
@@ -1871,7 +1877,10 @@ final class ChatViewModel: ObservableObject {
         }
         let snapshot = awaitingSnapshot
         awaitingSnapshot = false
-        if !busy { streamBrokeIfInProgress() }
+        if !busy {
+            streamBrokeIfInProgress()
+            streamedChars = 0 // new busy period starts the tok/s estimate fresh
+        }
         // §7: the key's presence (even null) marks an activity-aware server.
         let hasActivity = obj.keys.contains("activity")
         let activity = (obj["activity"] as? [String: Any]).flatMap(AgentActivity.init(json:))
@@ -2008,15 +2017,24 @@ final class ChatViewModel: ObservableObject {
                 // Pre-§13 server: deltas belong to the last started message.
                 store.appendLegacyDelta(delta)
             }
-            // tok/s: providers rarely stream usage, so estimate throughput from
-            // the growing output text (the in-progress row's length).
-            if let row = store.inProgressRow {
-                status.recordStreamedChars(row.text.count)
-            }
+            // tok/s: providers rarely stream usage (it arrives only at
+            // message_end), so estimate throughput from the length of the
+            // output streamed so far. Count the delta itself, not a store row:
+            // the agent_status that flips activity to `.writing` arrives AFTER
+            // this frame, and a `key:null` stream has no in-progress row at
+            // all, so keying off `store.inProgressRow` here misses the stream.
+            streamedChars += delta.count
+            status.recordStreamedChars(streamedChars)
             // `key: null` (§13: server saw no message_start) → status only;
             // the keyed message_end / snapshot brings the text.
         case "thinking_start", "thinking_delta":
             status.apply(.activity(AgentActivity(kind: .thinking)))
+            // Thinking tokens count toward throughput too (reasoning models
+            // spend most of a turn here); feed the same running estimate.
+            if let delta = ev["delta"] as? String, !delta.isEmpty {
+                streamedChars += delta.count
+                status.recordStreamedChars(streamedChars)
+            }
         case "toolcall_start":
             let name = (ev["toolName"] as? String)
                 ?? ((ev["toolCall"] as? [String: Any])?["name"] as? String)
