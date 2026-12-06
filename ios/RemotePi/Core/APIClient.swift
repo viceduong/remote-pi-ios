@@ -25,8 +25,11 @@ struct APIClient {
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.waitsForConnectivity = true
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
+        // A cold load of a very large session (tens of thousands of messages)
+        // can take a while to parse server-side; 30s was too tight and surfaced
+        // as "request timed out". 60/120 gives real headroom.
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 120
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config)
     }()
@@ -40,7 +43,7 @@ struct APIClient {
         guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError.invalidURL }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 30
+        req.timeoutInterval = 60
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
