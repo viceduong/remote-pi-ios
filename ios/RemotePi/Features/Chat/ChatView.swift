@@ -279,7 +279,9 @@ struct ChatStatsStrip: View {
         HStack(spacing: 3) {
             Image(systemName: icon)
                 .font(.caption2)
-                .frame(width: 11)
+                .imageScale(.medium)
+                .symbolRenderingMode(.monochrome)
+                .frame(width: 13)
             Text(text)
                 .font(.caption2.monospacedDigit())
         }
@@ -312,12 +314,12 @@ struct ChatStatsStrip: View {
                 showModelPicker = true
             }
             if let pct = status.stats?.contextPercent {
-                statItem(icon: "gauge.medium", text: "\(Int(pct))%",
+                statItem(icon: "gauge.circle", text: "\(Int(pct))%",
                          color: pct > 90 ? .red : pct > 70 ? .orange : theme.secondaryText,
                          a11y: "Context \(Int(pct)) percent used")
             }
             if let tokens = status.stats?.totalTokens, tokens > 0 {
-                statItem(icon: "number", text: ChatStatsStrip.compactCount(tokens),
+                statItem(icon: "number.circle", text: ChatStatsStrip.compactCount(tokens),
                          color: theme.secondaryText,
                          a11y: "\(tokens.formatted()) tokens used")
             }
@@ -327,7 +329,7 @@ struct ChatStatsStrip: View {
                          a11y: String(format: "Cost %.2f dollars", cost))
             }
             if let tps = status.tokensPerSecond, tps > 0 {
-                statItem(icon: "speedometer", text: "\(tps)/s",
+                statItem(icon: "bolt.circle", text: "\(tps)/s",
                          color: theme.secondaryText,
                          a11y: "\(tps) tokens per second")
             }
