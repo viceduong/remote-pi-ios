@@ -272,6 +272,38 @@ struct ChatStatsStrip: View {
     @Environment(\.theme) private var theme
     @State private var showModelPicker = false
 
+    /// One stats cell: fixed-width icon + monospaced value, so every cell lines
+    /// up on the same baseline and the row does not jitter as numbers change.
+    @ViewBuilder
+    private func statItem(icon: String, text: String, color: Color, a11y: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.caption2)
+                .frame(width: 11)
+            Text(text)
+                .font(.caption2.monospacedDigit())
+        }
+        .foregroundColor(color)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(a11y)
+    }
+
+    /// Compact large counts: 1_500_000 → "1.5M", 850 → "850", 2_000_000_000 →
+    /// "2B". Keeps the strip narrow and width-stable across magnitudes.
+    static func compactCount(_ n: Int) -> String {
+        let fmt = { (v: Double, suffix: String) -> String in
+            let s = String(format: "%.1f", v)
+            return (s.hasSuffix(".0") ? String(s.dropLast(2)) : s) + suffix
+        }
+        switch n {
+        case 1_000_000_000...: return fmt(Double(n) / 1_000_000_000, "B")
+        case 1_000_000...:     return fmt(Double(n) / 1_000_000, "M")
+        case 10_000...:        return fmt(Double(n) / 1_000, "K")
+        default:               return "\(n)"
+        }
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             ModelChip(name: ModelPicker.displayName(current: viewModel.currentModel,
@@ -280,32 +312,24 @@ struct ChatStatsStrip: View {
                 showModelPicker = true
             }
             if let pct = status.stats?.contextPercent {
-                Label("\(Int(pct))%", systemImage: "gauge.medium")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(pct > 90 ? .red : pct > 70 ? .orange : theme.secondaryText)
-                    .fixedSize()
-                    .accessibilityLabel("Context \(Int(pct)) percent used")
+                statItem(icon: "gauge.medium", text: "\(Int(pct))%",
+                         color: pct > 90 ? .red : pct > 70 ? .orange : theme.secondaryText,
+                         a11y: "Context \(Int(pct)) percent used")
             }
             if let tokens = status.stats?.totalTokens, tokens > 0 {
-                Text("\(tokens.formatted()) tok")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(theme.secondaryText)
-                    .fixedSize()
-                    .accessibilityLabel("\(tokens.formatted()) tokens used")
+                statItem(icon: "number", text: ChatStatsStrip.compactCount(tokens),
+                         color: theme.secondaryText,
+                         a11y: "\(tokens.formatted()) tokens used")
             }
             if let cost = status.stats?.cost, cost > 0 {
-                Text(String(format: "$%.2f", cost))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(theme.secondaryText)
-                    .fixedSize()
-                    .accessibilityLabel(String(format: "Cost %.2f dollars", cost))
+                statItem(icon: "dollarsign.circle", text: String(format: "%.2f", cost),
+                         color: theme.secondaryText,
+                         a11y: String(format: "Cost %.2f dollars", cost))
             }
             if let tps = status.tokensPerSecond, tps > 0 {
-                Text("\(tps) tok/s")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(theme.secondaryText)
-                    .fixedSize()
-                    .accessibilityLabel("\(tps) tokens per second")
+                statItem(icon: "speedometer", text: "\(tps)/s",
+                         color: theme.secondaryText,
+                         a11y: "\(tps) tokens per second")
             }
             Spacer(minLength: 0)
         }

@@ -229,4 +229,15 @@ final class LiveRateAndSteerStateTests: XCTestCase {
                                               piNative: ["something else"], messages: [echo])
         XCTAssertEqual(other.chips.map(\.origin), [.piNative])
     }
+
+    // MARK: - Compact token count (stats strip)
+
+    func testCompactCount() {
+        XCTAssertEqual(ChatStatsStrip.compactCount(850), "850")        // < 10K: verbatim
+        XCTAssertEqual(ChatStatsStrip.compactCount(9_999), "9999")
+        XCTAssertEqual(ChatStatsStrip.compactCount(12_300), "12.3K")
+        XCTAssertEqual(ChatStatsStrip.compactCount(1_500_000), "1.5M")
+        XCTAssertEqual(ChatStatsStrip.compactCount(2_000_000), "2M")   // drop trailing .0
+        XCTAssertEqual(ChatStatsStrip.compactCount(3_200_000_000), "3.2B")
+    }
 }
