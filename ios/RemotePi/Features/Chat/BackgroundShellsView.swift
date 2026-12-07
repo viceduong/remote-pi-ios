@@ -145,7 +145,9 @@ struct ChatActionsMenu: View {
                     }
                 }
             } label: {
-                Label("Thinking level\(thinkingLevel.map { ": \($0.capitalized)" } ?? "")", systemImage: "gauge.with.dots.needle.33percent")
+                // slider.horizontal.3 (iOS 13+); the gauge.with.dots variants are
+                // iOS 16+ and render blank on the 15.0 deployment target.
+                Label("Thinking level\(thinkingLevel.map { ": \($0.capitalized)" } ?? "")", systemImage: "slider.horizontal.3")
             }
             Divider()
             Button {

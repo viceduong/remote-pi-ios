@@ -314,7 +314,9 @@ struct ChatStatsStrip: View {
                 showModelPicker = true
             }
             if let pct = status.stats?.contextPercent {
-                statItem(icon: "gauge.circle", text: "\(Int(pct))%",
+                // circle.lefthalf.filled (iOS 15+) as a fill meter; gauge.circle
+                // is iOS 16+ and rendered blank on the 15.0 deployment target.
+                statItem(icon: "circle.lefthalf.filled", text: "\(Int(pct))%",
                          color: pct > 90 ? .red : pct > 70 ? .orange : theme.secondaryText,
                          a11y: "Context \(Int(pct)) percent used")
             }
