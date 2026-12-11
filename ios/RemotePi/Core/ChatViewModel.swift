@@ -871,12 +871,12 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Actions
 
-    func send(_ text: String, images: [ImageAttachment] = []) {
+    func send(_ text: String, images: [ImageAttachment] = [], files: [FileAttachment] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Allow an image-only prompt (no text); give it a default caption so the
-        // server's non-empty message rule is satisfied.
-        guard !trimmed.isEmpty || !images.isEmpty else { return }
-        let message = trimmed.isEmpty ? "(image)" : trimmed
+        // Allow an attachment-only prompt (no text); give it a default caption so
+        // the server's non-empty message rule is satisfied.
+        guard !trimmed.isEmpty || !images.isEmpty || !files.isEmpty else { return }
+        let message = trimmed.isEmpty ? (images.isEmpty ? "(file)" : "(image)") : trimmed
         let payloads = images.map(\.payload)
         let clientMessageId = UUID().uuidString
         // UX: the prompt shows as a chip immediately and turns into a real
@@ -888,7 +888,8 @@ final class ChatViewModel: ObservableObject {
         // Runs after this synchronous call returns (main-actor task), so the
         // entry below is always registered before the task can clear it.
         deliverTasks[clientMessageId] = spawn { [weak self] in
-            await self?.deliver(message, clientMessageId: clientMessageId, force: false, images: payloads)
+            await self?.deliver(message, clientMessageId: clientMessageId, force: false,
+                                images: payloads, files: files)
             self?.deliverTasks[clientMessageId] = nil
         }
     }
@@ -899,11 +900,20 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func deliver(_ text: String, clientMessageId: String, force: Bool,
-                         images: [PromptImage] = []) async {
+                         images: [PromptImage] = [], files: [FileAttachment] = []) async {
         do {
+            // §17b: stream each attached file up first; the returned temp paths
+            // ride on the turn. A failed upload throws into the catch below,
+            // which keeps the pending chip's normal retry/offline handling.
+            var filePaths: [String] = []
+            for f in files {
+                let path = try await queueService.uploadFile(sessionId, name: f.name, mimeType: f.mimeType, data: f.data)
+                filePaths.append(path)
+            }
             let resp = try await queueService.sendTurn(sessionId, message: text, force: force,
                                                        clientMessageId: clientMessageId,
-                                                       images: images.isEmpty ? nil : images)
+                                                       images: images.isEmpty ? nil : images,
+                                                       filePaths: filePaths.isEmpty ? nil : filePaths)
             let delivered = resp.dispatched == true || !resp.queued
             if let needsServerCancel = cancelledLocal.removeValue(forKey: clientMessageId) {
                 // ✕ was tapped before this (late) ack: the server has the
@@ -1541,7 +1551,8 @@ final class ChatViewModel: ObservableObject {
         while lifecycleActive, let item = offlinePending.first {
             do {
                 let resp = try await queueService.sendTurn(sessionId, message: item.text, force: false,
-                                                           clientMessageId: item.clientMessageId, images: nil)
+                                                           clientMessageId: item.clientMessageId, images: nil,
+                                                           filePaths: nil)
                 offlinePending.removeAll { $0.id == item.id }
                 let delivered = resp.dispatched == true || !resp.queued
                 localPending.append(QueueItem(id: resp.queueItemId ?? "pending:\(item.clientMessageId)",

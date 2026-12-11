@@ -13,13 +13,18 @@ final class StubChatQueueService: ChatQueueService {
     var queue: [QueueItem] = []
 
     func sendTurn(_ id: String, message: String, force: Bool,
-                  clientMessageId: String?, images: [PromptImage]?) async throws -> TurnResponse {
+                  clientMessageId: String?, images: [PromptImage]?, filePaths: [String]?) async throws -> TurnResponse {
         calls.append("send:\(clientMessageId ?? "")")
         // Deliberately ignores task cancellation: the server may answer a
         // request the client has already abandoned.
         return try await withCheckedThrowingContinuation { continuation in
             pendingSends.append(continuation)
         }
+    }
+
+    func uploadFile(_ id: String, name: String, mimeType: String, data: Data) async throws -> String {
+        calls.append("upload:\(name)")
+        return "/tmp/pi-remote-upload-stub-\(name)"
     }
 
     func resolveSend(_ response: TurnResponse) {

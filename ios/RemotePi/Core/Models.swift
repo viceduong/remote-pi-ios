@@ -553,6 +553,15 @@ struct TurnRequest: Encodable {
     let message: String
     let clientMessageId: String?
     let images: [PromptImage]?
+    /// §17b: server temp paths of files uploaded via POST /files.
+    var filePaths: [String]? = nil
+}
+
+/// §17b: POST /api/sessions/:id/files response.
+struct FileUploadResponse: Decodable {
+    let path: String
+    let name: String
+    let size: Int
 }
 
 struct TurnResponse: Decodable {

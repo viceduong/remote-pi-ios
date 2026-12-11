@@ -258,7 +258,9 @@ struct ChatBottomBar: View {
                               background: backgroundModel)
             }
             ChatStatsStrip(viewModel: viewModel, status: status)
-            ComposerView(prefill: $viewModel.composerPrefill) { text, images in viewModel.send(text, images: images) }
+            ComposerView(prefill: $viewModel.composerPrefill) { text, images, files in
+                viewModel.send(text, images: images, files: files)
+            }
         }
     }
 }
@@ -773,25 +775,27 @@ struct QuestionPreviewBlock: View {
 /// Composer: the draft lives in LOCAL state, so typing re-renders only this
 /// view (never the chat screen or the transcript).
 private enum ComposerPicker: Identifiable {
-    case camera, library, files
+    case camera, library, imageFiles, anyFiles
     var id: Int { hashValue }
 }
 
 struct ComposerView: View {
-    let onSend: (String, [ImageAttachment]) -> Void
+    let onSend: (String, [ImageAttachment], [FileAttachment]) -> Void
     @Binding var prefill: String?
     @State private var text = ""
     @State private var attachments: [ImageAttachment] = []
+    @State private var fileAttachments: [FileAttachment] = []
     @State private var activePicker: ComposerPicker?
     @Environment(\.theme) private var theme
 
-    init(prefill: Binding<String?>, onSend: @escaping (String, [ImageAttachment]) -> Void) {
+    init(prefill: Binding<String?>, onSend: @escaping (String, [ImageAttachment], [FileAttachment]) -> Void) {
         self._prefill = prefill
         self.onSend = onSend
     }
 
     private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !attachments.isEmpty || !fileAttachments.isEmpty
     }
 
     private var cameraAvailable: Bool {
@@ -801,9 +805,11 @@ struct ComposerView: View {
     private func submit() {
         let draft = text
         let imgs = attachments
+        let files = fileAttachments
         text = ""
         attachments = []
-        onSend(draft, imgs)
+        fileAttachments = []
+        onSend(draft, imgs, files)
     }
 
     var body: some View {
@@ -811,6 +817,9 @@ struct ComposerView: View {
             Divider()
             if !attachments.isEmpty {
                 attachmentStrip
+            }
+            if !fileAttachments.isEmpty {
+                fileStrip
             }
             HStack(alignment: .center, spacing: 10) {
                 attachMenu
@@ -851,8 +860,11 @@ struct ComposerView: View {
             case .library:
                 SystemImagePicker(sourceType: .photoLibrary) { attachments.append($0) }
                     .ignoresSafeArea()
-            case .files:
+            case .imageFiles:
                 ImageDocumentPicker { attachments.append(contentsOf: $0) }
+                    .ignoresSafeArea()
+            case .anyFiles:
+                AnyDocumentPicker { fileAttachments.append(contentsOf: $0) }
                     .ignoresSafeArea()
             }
         }
@@ -864,7 +876,8 @@ struct ComposerView: View {
                 Button { activePicker = .camera } label: { Label("Camera", systemImage: "camera") }
             }
             Button { activePicker = .library } label: { Label("Photo Library", systemImage: "photo") }
-            Button { activePicker = .files } label: { Label("Files", systemImage: "folder") }
+            Button { activePicker = .imageFiles } label: { Label("Image Files", systemImage: "photo.on.rectangle") }
+            Button { activePicker = .anyFiles } label: { Label("Files", systemImage: "folder") }
         } label: {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 30))
@@ -894,6 +907,44 @@ struct ComposerView: View {
                         .offset(x: 5, y: -5)
                         .accessibilityLabel("Remove image")
                     }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+        }
+    }
+
+    private var fileStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(fileAttachments) { file in
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc")
+                            .font(.caption)
+                            .foregroundColor(theme.secondaryText)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(file.name)
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(file.sizeLabel)
+                                .font(.caption2)
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        Button {
+                            fileAttachments.removeAll { $0.id == file.id }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(.white, .black.opacity(0.5))
+                        }
+                        .accessibilityLabel("Remove file \(file.name)")
+                    }
+                    .frame(maxWidth: 180)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
             .padding(.horizontal, 12)

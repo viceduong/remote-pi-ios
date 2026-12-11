@@ -307,11 +307,32 @@ struct APIClient {
     }
 
     func sendTurn(_ id: String, message: String, force: Bool = false,
-                  clientMessageId: String? = nil, images: [PromptImage]? = nil) async throws -> TurnResponse {
+                  clientMessageId: String? = nil, images: [PromptImage]? = nil,
+                  filePaths: [String]? = nil) async throws -> TurnResponse {
         let suffix = force ? "?force=1" : ""
         let imgs = (images?.isEmpty ?? true) ? nil : images
+        let paths = (filePaths?.isEmpty ?? true) ? nil : filePaths
         return try await post("/api/sessions/\(id)/turn\(suffix)",
-                              body: TurnRequest(message: message, clientMessageId: clientMessageId, images: imgs))
+                              body: TurnRequest(message: message, clientMessageId: clientMessageId,
+                                                images: imgs, filePaths: paths))
+    }
+
+    /// §17b: stream one file's raw bytes to the server; returns the temp path
+    /// the server saved it to (referenced later via `filePaths` on a turn).
+    func uploadFile(_ id: String, name: String, mimeType: String, data: Data) async throws -> String {
+        guard let url = URL(string: "/api/sessions/\(id)/files", relativeTo: baseURL) else { throw APIError.invalidURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 120 // large files over a slow link
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue(name, forHTTPHeaderField: "x-file-name")
+        if !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = data
+        let bytes = try await send(req)
+        let out = try await decode(FileUploadResponse.self, from: bytes)
+        return out.path
     }
 
     /// Contract §11: `GET /api/sessions/:id/models` → `{models, current}`.
@@ -588,10 +609,11 @@ extension APIClient: WorkdirService {}
 /// can stub delivery and cancellation).
 protocol ChatQueueService {
     func sendTurn(_ id: String, message: String, force: Bool,
-                  clientMessageId: String?, images: [PromptImage]?) async throws -> TurnResponse
+                  clientMessageId: String?, images: [PromptImage]?, filePaths: [String]?) async throws -> TurnResponse
     func fetchQueue(_ id: String) async throws -> [QueueItem]
     func cancelQueued(_ id: String, itemId: String) async throws
     func cancelQueuedByClient(_ id: String, clientMessageId: String) async throws
+    func uploadFile(_ id: String, name: String, mimeType: String, data: Data) async throws -> String
 }
 
 extension APIClient: ChatQueueService {}
