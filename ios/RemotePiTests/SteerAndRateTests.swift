@@ -231,10 +231,12 @@ final class LiveRateAndSteerStateTests: XCTestCase {
     }
 
     func testHasEmittedTracksRealRate() throws {
+        let t0 = Date(timeIntervalSinceReferenceDate: 0)
+        let t1 = Date(timeIntervalSinceReferenceDate: 1)
         var meter = TokenRateMeter(alpha: 0.5, minInterval: 0.2)
-        XCTAssertNil(meter.record(outputTokens: 0, at: t(0)))
+        XCTAssertNil(meter.record(outputTokens: 0, at: t0))
         XCTAssertFalse(meter.hasEmitted, "a seed is not an emit")
-        _ = try XCTUnwrap(meter.record(outputTokens: 10, at: t(1)))
+        _ = try XCTUnwrap(meter.record(outputTokens: 10, at: t1))
         XCTAssertTrue(meter.hasEmitted, "a computed rate flips hasEmitted")
         meter.reset()
         XCTAssertFalse(meter.hasEmitted, "reset clears it")
