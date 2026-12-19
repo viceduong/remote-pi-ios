@@ -20,6 +20,9 @@ struct TokenRateMeter {
     private var lastOutput: Int?
     private var lastTime: Date?
     private var ema: Double?
+    /// True once this meter has produced at least one rate since the last
+    /// reset — lets a caller prefer one meter over another.
+    private(set) var hasEmitted = false
 
     /// Defaults favour a calm readout: samples span ≥0.4s (providers flush
     /// usage in bursts) and each moves the average only 30% of the way.
@@ -33,6 +36,7 @@ struct TokenRateMeter {
         lastOutput = nil
         lastTime = nil
         ema = nil
+        hasEmitted = false
     }
 
     /// Feed a cumulative output-token count observed at `now`. Returns the
@@ -60,6 +64,7 @@ struct TokenRateMeter {
         lastTime = now
         let instant = Double(delta) / dt
         ema = ema.map { alpha * instant + (1 - alpha) * $0 } ?? instant
+        hasEmitted = true
         return ema
     }
 }
@@ -96,7 +101,13 @@ final class ChatLiveStatus: ObservableObject {
     /// renders the per-token value, only its presence (`hasUsage`).
     private(set) var liveUsage: SessionUsage?
     private(set) var state = AgentStatusState()
-    private var rateMeter = TokenRateMeter()
+    // Two independent meters so the two cumulative series never collide: a
+    // provider that streams `usage.output` (small) and the char estimate
+    // (output length / 4, large) would otherwise feed one meter alternating
+    // up/down, read as a counter reset every frame, and emit nothing — which
+    // is exactly what a reasoning model that sends usage DURING thinking did.
+    private var usageMeter = TokenRateMeter()
+    private var charMeter = TokenRateMeter()
 
     /// Fires on every busy → idle transition (used to refresh stats).
     var onBecameIdle: (@MainActor () -> Void)?
@@ -112,7 +123,8 @@ final class ChatLiveStatus: ObservableObject {
         // long tool call and the first sample after it would divide by the
         // whole tool duration.
         if wasBusy != state.isBusy || wasStreaming != isStreamingOutput {
-            rateMeter.reset()
+            usageMeter.reset()
+            charMeter.reset()
             setTokensPerSecond(nil)
         }
         publish()
@@ -151,17 +163,21 @@ final class ChatLiveStatus: ObservableObject {
         // frame (e.g. the final total) or one during a tool run must not
         // revive the readout.
         guard isStreamingOutput else { return }
-        if let rate = rateMeter.record(outputTokens: usage.output, at: now) {
+        // Provider usage is the more accurate source; when it produces a rate
+        // it wins over the char estimate.
+        if let rate = usageMeter.record(outputTokens: usage.output, at: now) {
             setTokensPerSecond(Int(rate.rounded()))
         }
     }
 
-    /// Estimate throughput from the streamed output length when the provider
-    /// does not send incremental usage frames (most do not — usage arrives only
-    /// at message_end). ~4 chars/token. Only while output is streaming.
+    /// Estimate throughput from the streamed output length (text + thinking)
+    /// when the provider does not stream usage incrementally. ~4 chars/token.
+    /// Only while output is streaming, and only if the usage meter has not
+    /// already produced a reading this turn (so the two never fight).
     func recordStreamedChars(_ cumulativeChars: Int, at now: Date = Date()) {
         guard isStreamingOutput else { return }
-        if let rate = rateMeter.record(outputTokens: cumulativeChars / 4, at: now) {
+        if let rate = charMeter.record(outputTokens: cumulativeChars / 4, at: now),
+           !usageMeter.hasEmitted {
             setTokensPerSecond(Int(rate.rounded()))
         }
     }
