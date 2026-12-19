@@ -73,8 +73,15 @@ final class ModelPickerSnapshotTests: XCTestCase {
 
             snapshot(bottomBar(vm, theme: theme), name: "stats-strip-streaming-\(name)")
 
-            // Tool run: tok/s disappears, model chip + stats stay.
+            // Tool run mid-turn: the live rate PERSISTS (a reasoning turn
+            // interleaves thinking bursts with tool calls; clearing on every
+            // sub-activity edge meant a rate never survived long enough to
+            // show). It clears only when the turn ends (busy → idle).
             vm.ingestForTesting([frame("agent_status", #"{"type":"agent_status","phase":"streaming","busy":true,"owner":"bridge","activity":{"kind":"tool","tool":"bash","since":\#(now),"busySince":\#(now - 45_000)},"questionId":null}"#)])
+            XCTAssertEqual(vm.status.tokensPerSecond, 62, "rate holds across a tool run")
+
+            // Turn ends: rate clears.
+            vm.ingestForTesting([frame("agent_status", #"{"type":"agent_status","phase":"awaitingInput","busy":false,"owner":"bridge","questionId":null}"#)])
             XCTAssertNil(vm.status.tokensPerSecond)
             vm.stop()
         }
