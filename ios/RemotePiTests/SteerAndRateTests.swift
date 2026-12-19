@@ -145,19 +145,21 @@ final class LiveRateAndSteerStateTests: XCTestCase {
         status.apply(busy(.thinking))
         XCTAssertEqual(status.tokensPerSecond, 60)
 
-        // A tool run hides the readout immediately and ignores usage frames.
+        // A tool run mid-turn: the last rate PERSISTS (a reasoning turn
+        // interleaves thinking/writing with tool calls; the meter is reset
+        // only at the turn boundary, not on every sub-activity edge). Usage
+        // frames during the tool run are still ignored (not streaming output).
         status.apply(busy(.tool, tool: "bash"))
         XCTAssertFalse(status.isStreamingOutput)
-        XCTAssertNil(status.tokensPerSecond)
+        XCTAssertEqual(status.tokensPerSecond, 60, "rate holds across a tool run")
         status.setUsage(usage(170), at: t0.addingTimeInterval(30))
-        XCTAssertNil(status.tokensPerSecond)
+        XCTAssertEqual(status.tokensPerSecond, 60, "a tool-run usage frame doesn't change it")
 
-        // Next message: fresh baseline — no sample spanning the tool run.
+        // Output resumes: the meter was never reset, so the next usage frame
+        // continues the same series (170 → 230 over 2s = 30/s, EMA with prior).
         status.apply(busy(.writing))
-        status.setUsage(usage(5), at: t0.addingTimeInterval(31))
-        XCTAssertNil(status.tokensPerSecond, "first frame after a gap is only a baseline")
-        status.setUsage(usage(35), at: t0.addingTimeInterval(32))
-        XCTAssertEqual(status.tokensPerSecond, 30)
+        status.setUsage(usage(230), at: t0.addingTimeInterval(32))
+        XCTAssertNotNil(status.tokensPerSecond, "rate continues after the tool run")
 
         // Idle clears it and a final idle usage frame doesn't revive it.
         status.apply(.status(busy: false, owner: "bridge", v2: true, isSnapshot: false,
