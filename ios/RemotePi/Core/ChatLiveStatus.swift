@@ -114,15 +114,16 @@ final class ChatLiveStatus: ObservableObject {
 
     func apply(_ event: AgentStatusState.Event) {
         let wasBusy = state.isBusy
-        let wasStreaming = isStreamingOutput
         state.apply(event)
-        // The t/s meter covers one continuous stretch of model output: reset
-        // it (and clear the readout) on every busy edge AND whenever output
-        // streaming starts/stops (e.g. a tool run between two assistant
-        // messages) — otherwise the readout would linger, stale, through a
-        // long tool call and the first sample after it would divide by the
-        // whole tool duration.
-        if wasBusy != state.isBusy || wasStreaming != isStreamingOutput {
+        // Reset the meters only on a busy edge (new turn / turn finished). A
+        // reasoning turn chops its output into many short thinking bursts
+        // separated by tool runs; resetting on every streaming on/off edge
+        // reseeded the meter before a burst ever spanned the minimum interval,
+        // so it never emitted a rate (nemochonk: 300+ thinking deltas, 20+
+        // tool calls, zero t/s). The meter is cumulative + EMA-smoothed, so a
+        // gap during a tool run is absorbed by the next sample rather than
+        // dividing by the whole tool duration.
+        if wasBusy != state.isBusy {
             usageMeter.reset()
             charMeter.reset()
             setTokensPerSecond(nil)
