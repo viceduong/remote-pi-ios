@@ -171,12 +171,16 @@ final class ChatLiveStatus: ObservableObject {
         }
     }
 
-    /// Estimate throughput from the streamed output length (text + thinking)
-    /// when the provider does not stream usage incrementally. ~4 chars/token.
-    /// Only while output is streaming, and only if the usage meter has not
-    /// already produced a reading this turn (so the two never fight).
+    /// Estimate throughput from the streamed output length (text + thinking).
+    /// ~4 chars/token. The CALLER only invokes this from a text/thinking delta
+    /// event, which is itself proof the model is producing output right now —
+    /// so this does NOT gate on `isStreamingOutput`. That flag is derived from
+    /// the separate, laggy agent_status, which for some providers sits at
+    /// "waiting" through an entire thinking burst (nemochonk); gating on it
+    /// dropped every delta and the rate never showed. Only a confirmed busy
+    /// turn is required. The usage meter still wins if it has a reading.
     func recordStreamedChars(_ cumulativeChars: Int, at now: Date = Date()) {
-        guard isStreamingOutput else { return }
+        guard state.busy else { return }
         if let rate = charMeter.record(outputTokens: cumulativeChars / 4, at: now),
            !usageMeter.hasEmitted {
             setTokensPerSecond(Int(rate.rounded()))
