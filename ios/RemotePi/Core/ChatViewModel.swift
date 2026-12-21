@@ -2050,6 +2050,16 @@ final class ChatViewModel: ObservableObject {
             let name = (ev["toolName"] as? String)
                 ?? ((ev["toolCall"] as? [String: Any])?["name"] as? String)
             status.apply(.activity(AgentActivity(kind: .toolcall, tool: name)))
+        case "toolcall_delta":
+            // Streaming tool-call arguments are model output too. Some models
+            // (glimmer) spend most of a turn here — count the arg chunks toward
+            // tok/s, and keep the activity at .toolcall instead of letting the
+            // default branch null it out on every delta.
+            status.apply(.activity(AgentActivity(kind: .toolcall)))
+            if let delta = ev["delta"] as? String, !delta.isEmpty {
+                streamedChars += delta.count
+                status.recordStreamedChars(streamedChars)
+            }
         case "done", "error":
             if let msg { finishAssistant(obj, msg) }
         default:
