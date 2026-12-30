@@ -785,6 +785,7 @@ struct ComposerView: View {
     @State private var text = ""
     @State private var attachments: [ImageAttachment] = []
     @State private var fileAttachments: [FileAttachment] = []
+    @State private var fileError: String?
     @State private var activePicker: ComposerPicker?
     @Environment(\.theme) private var theme
 
@@ -864,9 +865,16 @@ struct ComposerView: View {
                 ImageDocumentPicker { attachments.append(contentsOf: $0) }
                     .ignoresSafeArea()
             case .anyFiles:
-                AnyDocumentPicker { fileAttachments.append(contentsOf: $0) }
+                AnyDocumentPicker(onPick: { fileAttachments.append(contentsOf: $0) },
+                                  onFail: { fileError = $0 })
                     .ignoresSafeArea()
             }
+        }
+        .alert("Couldn't attach file", isPresented: Binding(get: { fileError != nil },
+                                                            set: { if !$0 { fileError = nil } })) {
+            Button("OK", role: .cancel) { fileError = nil }
+        } message: {
+            Text(fileError ?? "")
         }
     }
 
