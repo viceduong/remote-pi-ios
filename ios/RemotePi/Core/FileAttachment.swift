@@ -23,8 +23,8 @@ struct FileAttachment: Identifiable, Equatable {
 }
 
 enum FileAttachmentLoader {
-    /// Per-file byte cap mirroring the server's 25 MB limit.
-    static let maxBytes = 25 * 1024 * 1024
+    /// Per-file byte cap mirroring the server's upload route limit (256 MB).
+    static let maxBytes = 256 * 1024 * 1024
 
     /// Read a picked file URL into a FileAttachment, or nil if unreadable or
     /// over the size cap. Uses a coordinated read: a Files-provider / iCloud
