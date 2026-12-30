@@ -317,22 +317,45 @@ struct APIClient {
                                                 images: imgs, filePaths: paths))
     }
 
-    /// §17b: stream one file's raw bytes to the server; returns the temp path
-    /// the server saved it to (referenced later via `filePaths` on a turn).
+    /// §17b: upload one file in fixed-size chunks and return the server temp
+    /// path (referenced later via `filePaths` on a turn). Always chunked, so a
+    /// proxy that caps request bodies (Cloudflare free tier = 100 MB) never
+    /// sees a single oversized request. The final chunk's response carries the
+    /// path. 8 MB chunks keep each request small and well under the cap.
     func uploadFile(_ id: String, name: String, mimeType: String, data: Data) async throws -> String {
-        guard let url = URL(string: "/api/sessions/\(id)/files", relativeTo: baseURL) else { throw APIError.invalidURL }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 120 // large files over a slow link
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        req.setValue(name, forHTTPHeaderField: "x-file-name")
-        if !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        req.httpBody = data
-        let bytes = try await send(req)
-        let out = try await decode(FileUploadResponse.self, from: bytes)
-        return out.path
+        let chunkSize = 8 * 1024 * 1024
+        let total = data.count
+        let count = max(1, (total + chunkSize - 1) / chunkSize)
+        let uploadId = UUID().uuidString
+        guard let url = URL(string: "/api/sessions/\(id)/files/chunk", relativeTo: baseURL) else { throw APIError.invalidURL }
+
+        var lastPath: String?
+        for index in 0..<count {
+            let start = index * chunkSize
+            let end = min(start + chunkSize, total)
+            let chunk = data.subdata(in: start..<end)
+
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 120 // a single chunk over a slow link
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            req.setValue(name, forHTTPHeaderField: "x-file-name")
+            req.setValue(uploadId, forHTTPHeaderField: "x-upload-id")
+            req.setValue("\(index)", forHTTPHeaderField: "x-chunk-index")
+            req.setValue("\(count)", forHTTPHeaderField: "x-chunk-count")
+            if !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            req.httpBody = chunk
+
+            let bytes = try await send(req)
+            // Only the final chunk returns the saved file; earlier ones report progress.
+            if index == count - 1 {
+                lastPath = try await decode(FileUploadResponse.self, from: bytes).path
+            }
+        }
+        guard let path = lastPath else { throw APIError.decoding("upload produced no path") }
+        return path
     }
 
     /// Contract §11: `GET /api/sessions/:id/models` → `{models, current}`.
