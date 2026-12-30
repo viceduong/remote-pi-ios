@@ -26,13 +26,23 @@ enum FileAttachmentLoader {
     /// Per-file byte cap mirroring the server's 25 MB limit.
     static let maxBytes = 25 * 1024 * 1024
 
-    /// Read a security-scoped file URL into a FileAttachment, or nil if it is
-    /// unreadable or over the size cap.
+    /// Read a picked file URL into a FileAttachment, or nil if unreadable or
+    /// over the size cap. Uses a coordinated read: a Files-provider / iCloud
+    /// item may be a placeholder that a plain `Data(contentsOf:)` reads as
+    /// empty (or throws), which silently produced no attachment. NSFileCoordinator
+    /// materializes it first. Security-scoped access is started when the URL
+    /// grants it (a plain asCopy temp URL does not, and that is fine).
     static func load(from url: URL) -> FileAttachment? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), !data.isEmpty, data.count <= maxBytes else { return nil }
+
+        var data: Data?
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+            data = try? Data(contentsOf: readURL, options: .mappedIfSafe)
+        }
+        guard let bytes = data, !bytes.isEmpty, bytes.count <= maxBytes else { return nil }
         let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        return FileAttachment(name: url.lastPathComponent, mimeType: mime, data: data)
+        return FileAttachment(name: url.lastPathComponent, mimeType: mime, data: bytes)
     }
 }
